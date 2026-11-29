@@ -38,14 +38,14 @@ function boot(saved = {}) {
 
 test("correcting an invalid mission code clears its error, while a new storage failure stays visible", () => {
   const ui = boot(), e = ui.elements;
-  e.seed.value = "잘못된코드"; e["apply-seed"].onclick();
+  e.seed.value = "잘못된코드"; e["seed-form"].onsubmit({preventDefault() {}});
   assert.match(e.notice.textContent, /도전 코드/);
   assert.equal(e["resume-copy"].textContent, "마지막 코드 start · 임무 1");
-  e.seed.value = "valid-code"; e["apply-seed"].onclick();
+  e.seed.value = "valid-code"; e["seed-form"].onsubmit({preventDefault() {}});
   assert.equal(e.seed.value, "valid-code");
   assert.equal(e.notice.textContent, "");
   ui.blockStorage();
-  e.seed.value = "another-code"; e["apply-seed"].onclick();
+  e.seed.value = "another-code"; e["seed-form"].onsubmit({preventDefault() {}});
   assert.match(e.notice.textContent, /저장 불가/);
 });
 
@@ -86,7 +86,7 @@ test("edge: invalid code during playback leaves the current flight and checkpoin
   const ui = boot(), e = ui.elements;
   e.launch.onclick();
   const before = ui.writes.length;
-  e.seed.value = "x".repeat(41); e["apply-seed"].onclick();
+  e.seed.value = "x".repeat(41); e["seed-form"].onsubmit({preventDefault() {}});
   assert.equal(e["flight-state"].textContent, "비행 중");
   assert.equal(ui.writes.length, before);
   assert.equal(ui.frames.size, 1);

@@ -10,7 +10,7 @@ const primaryFlow=async(page,outDir)=>{
  await page.setViewportSize({width:1440,height:1000});
  await page.locator('#seed').fill('qa-orbit-1013');await page.locator('#apply-seed').click();
  await page.locator('#stage').selectOption('1');await page.locator('#reset').click();
- await page.locator('#seed').fill('잘못된코드');await page.locator('#apply-seed').click();
+ await page.locator('#seed').fill('잘못된코드');await page.locator('#seed').press('Enter');
  ok((await page.locator('#notice').innerText()).includes('도전 코드'),'invalid code rejected');
  await page.locator('#seed').fill('qa-orbit-1013');await page.locator('#apply-seed').click();
  ok((await page.locator('#notice').innerText())==='','corrected code clears stale error');

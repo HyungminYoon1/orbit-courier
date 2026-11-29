@@ -88,7 +88,7 @@
           <label for="stage">임무 선택</label><select id="stage"></select>
           <p id="progress-copy" class="control-help">성공하면 다음 임무가 열립니다.</p>
           <label for="seed">임무 코드</label>
-          <div class="seed-row"><input id="seed" maxlength="40" spellcheck="false" /><button id="apply-seed">적용</button></div>
+          <form id="seed-form" class="seed-row"><input id="seed" enterkeyhint="go" maxlength="40" spellcheck="false" /><button id="apply-seed" type="submit">적용</button></form>
           <button id="new-route">새 코드</button>
           <section class="history" aria-label="저장한 임무">
             <p id="resume-copy"></p>

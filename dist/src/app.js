@@ -338,7 +338,14 @@ function openCode(nextSeed) {
   const previous = record.recent.find((r) => r.seed === seed);
   stage = previous?.stage ?? 1; sector(previous);
 }
-$("apply-seed").onclick = () => { try { openCode(cleanSeed($("seed").value)); } catch (e) { announce(e.message); } };
+$("seed-form").onsubmit = (event) => {
+  event.preventDefault();
+  try {
+    openCode(cleanSeed($("seed").value));
+  } catch (error) {
+    announce(error.message);
+  }
+};
 $("new-route").onclick = () => { seed = freshSeed(); stage = 1; sector(); };
 $("continue").onclick = () => { if (record.recent[0]) sector(record.recent[0]); };
 $("open-recent").onclick = () => { const selected = record.recent.find((r) => r.seed === $("recent").value); if (selected) sector(selected); };
