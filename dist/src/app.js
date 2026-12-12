@@ -8,7 +8,7 @@ const KEY = "orbit-courier-v2";
 let record = normalizeRecord(loadLocal(KEY, {}));
 const restored = record.recent[0];
 let seed = restored?.seed ?? freshSeed(), stage = restored?.stage ?? 1, scene, phase = "aim", attempts = 0, hinted = false;
-let trails = [], flight = null, prediction = null, cursor = 0, playTime = 0, frame = 0, last = 0, dragging = false;
+let trails = [], flight = null, prediction = null, cursor = 0, playTime = 0, frame = 0, last = 0, aimPointer = null;
 const canvas = $("space"), ctx = canvas.getContext("2d");
 let stars = [];
 const value = (id) => Number($(id).value);
@@ -78,7 +78,7 @@ function requirements() {
 }
 function sector(resume, persist = true) {
   cancelAnimationFrame(frame);
-  dragging = false; phase = "aim"; attempts = 0; hinted = false;
+  aimPointer = null; phase = "aim"; attempts = 0; hinted = false;
   if (resume) { seed = resume.seed; stage = resume.stage; attempts = resume.attempts; hinted = resume.hinted; }
   trails = []; flight = null; prediction = null; cursor = 0; playTime = 0;
   scene = makeSector(stage, seed);
@@ -287,7 +287,7 @@ function animate(now) {
   if (cursor >= flight.path.length - 1) end(); else frame = requestAnimationFrame(animate);
 }
 function launch() {
-  dragging = false;
+  aimPointer = null;
   if (phase === "flying") {
     phase = "paused"; cancelAnimationFrame(frame); $("flight-state").textContent = "일시정지"; controls(); return;
   }
@@ -304,7 +304,7 @@ function launch() {
   controls(); frame = requestAnimationFrame(animate);
 }
 function retry() {
-  cancelAnimationFrame(frame); dragging = false;
+  cancelAnimationFrame(frame); aimPointer = null;
   if (flight) trails.push(flight.path.slice(0, cursor + 1));
   trails = trails.slice(-3); phase = "aim"; flight = null; cursor = 0; playTime = 0;
   $("outcome").hidden = $("next").hidden = true; $("flight-state").textContent = "발사 준비";
@@ -371,11 +371,13 @@ function aimAt(e) {
   checkpoint();
 }
 canvas.onpointerdown = (e) => {
-  if (phase !== "aim" || !e.isPrimary || e.button !== 0) return;
-  dragging = true; canvas.setPointerCapture(e.pointerId); aimAt(e);
+  if (phase !== "aim" || aimPointer !== null || !e.isPrimary || e.button !== 0) return;
+  aimPointer = e.pointerId; canvas.setPointerCapture(e.pointerId); aimAt(e);
 };
-canvas.onpointermove = (e) => { if (dragging) aimAt(e); };
-canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = () => { dragging = false; };
+canvas.onpointermove = (e) => { if (aimPointer === e.pointerId) aimAt(e); };
+canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) => {
+  if (aimPointer === e.pointerId) aimPointer = null;
+};
 canvas.onkeydown = (e) => {
   if (e.isComposing || (e.key === " " && e.repeat)) return;
   if (e.key === " ") { e.preventDefault(); launch(); }
