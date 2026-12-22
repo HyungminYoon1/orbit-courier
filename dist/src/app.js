@@ -5,7 +5,9 @@ import { flightFeedback } from "./feedback.js";
 import { publishProgress, clearProgress } from "./progress.js";
 
 const KEY = "orbit-courier-v2";
-let record = normalizeRecord(loadLocal(KEY, {}));
+const readRecord = () => normalizeRecord(loadLocal(KEY, {}));
+let record = readRecord();
+let baseline = JSON.stringify(record);
 const restored = record.recent[0];
 let seed = restored?.seed ?? freshSeed(), stage = restored?.stage ?? 1, scene, phase = "aim", attempts = 0, hinted = false;
 let trails = [], flight = null, prediction = null, cursor = 0, playTime = 0, frame = 0, last = 0, aimPointer = null;
@@ -25,17 +27,58 @@ const experiments = [
 ];
 
 const saveError = "저장 불가 · 현재 세션에서만 유지됩니다.";
-function save() {
+function checkpoint(fields = [], result = null) {
+  const latest = readRecord();
+  const snapshot = JSON.stringify(latest);
+  const warning = $("save-warning");
+  let inputs = plan();
+  if (snapshot !== baseline) {
+    const previous = record.recent.find(r => r.seed === seed);
+    const current = latest.recent.find(r => r.seed === seed);
+    const changed = JSON.stringify(previous) !== JSON.stringify(current);
+    // A clear, a different stage or a competing flight must not be undone by a stale tab.
+    if ((previous && !current) || stage > latest.unlocked ||
+        (changed && (current?.stage !== stage || !fields.length || !current?.plan))) {
+      warning.textContent = "다른 탭에서 임무 기록이 바뀌었습니다. 이 탭에서는 저장하지 않습니다. 새로고침해 최신 기록을 확인하세요.";
+      warning.hidden = false;
+      if (result) record = recordCompletion(record, seed, stage, flight, result.score, hinted);
+      return false;
+    }
+    if (changed) {
+      const conflict = fields.some(k => previous?.plan?.[k] !== current.plan[k] && inputs[k] !== current.plan[k]);
+      const apply = !conflict || confirm("다른 탭에서 같은 발사 설정을 바꿨습니다. 방금 조절한 값만 반영할까요? 취소하면 최신 설정을 유지합니다.");
+      if (JSON.stringify(readRecord()) !== snapshot) {
+        warning.textContent = "확인 중 다른 탭의 기록이 바뀌어 저장하지 않았습니다. 새로고침해 주세요.";
+        warning.hidden = false;
+        return false;
+      }
+      inputs = { ...current.plan, ...(apply ? Object.fromEntries(fields.map(k => [k, inputs[k]])) : {}) };
+      attempts = current.attempts;
+      hinted = current.hinted;
+      setPlan(inputs);
+      updatePlan();
+      $("attempts").textContent = String(attempts).padStart(2, "0");
+    }
+    record = latest;
+    $("best").textContent = record.best[seed + "-" + stage] || "—";
+    $("progress-copy").textContent = record.unlocked + " / " + TITLES.length + " 임무 열림";
+    for (const option of $("stage").options) {
+      if (Number(option.value) <= record.unlocked) {
+        option.disabled = false;
+        option.textContent = option.textContent.replace(/^잠김 · /, "");
+      }
+    }
+  }
+  if (result) record = recordCompletion(record, seed, stage, flight, result.score, hinted);
+  record = rememberMission(record, { seed, stage, attempts, hinted, plan: inputs });
+  recentControls();
   const saved = saveLocal(KEY, record);
-  $("save-warning").hidden = saved;
+  if (saved) baseline = JSON.stringify(record);
+  warning.hidden = saved;
+  warning.textContent = "저장 불가 · 현재 탭에서만 유지됩니다.";
   if (!saved) announce(saveError);
   else if ($("notice").textContent === saveError) announce("");
   return saved;
-}
-function checkpoint() {
-  record = rememberMission(record, { seed, stage, attempts, hinted, plan: plan() });
-  recentControls();
-  return save();
 }
 function recentControls() {
   $("recent").replaceChildren(...record.recent.map((r) => Object.assign(document.createElement("option"), {
@@ -265,8 +308,7 @@ function end() {
   resultChart(feedback);
   if (phase === "success") {
     const key = seed + "-" + stage;
-    record = recordCompletion(record, seed, stage, flight, score, hinted);
-    if (checkpoint() && !hinted) {
+    if (checkpoint([], { score }) && !hinted) {
       try { if (!publishProgress(localStorage, record.completed.length, TITLES.length)) announce("갤러리 완료 수 저장 불가."); }
       catch { announce("갤러리 완료 수 저장 불가."); }
     }
@@ -315,7 +357,7 @@ function retry() {
   $("status").textContent = "직전 비행: 회색 점선";
   updatePlan();
 }
-for (const id of ["angle", "power", "burn", "burnAt"]) $(id).oninput = () => { updatePlan(); checkpoint(); };
+for (const id of ["angle", "power", "burn", "burnAt"]) $(id).oninput = () => { updatePlan(); checkpoint([id]); };
 $("preview").oninput = updatePlan;
 $("launch").onclick = launch; $("retry").onclick = retry;
 $("reset").onclick = () => sector();
@@ -357,6 +399,7 @@ $("clear").onclick = () => {
   record = normalizeRecord({});
   try {
     localStorage.removeItem(KEY); localStorage.removeItem("orbit-courier-v1");
+    baseline = JSON.stringify(record);
     $("save-warning").hidden = true;
     const cleared = clearProgress(localStorage);
     announce(cleared ? "임무 기록 삭제 완료." : "임무 기록 삭제 완료 · 갤러리 요약 삭제 불가.");
@@ -372,7 +415,7 @@ function aimAt(e) {
   $("angle").value = String(Math.round(Math.atan2(dy, dx) * 180 / Math.PI));
   $("power").value = String(Math.max(20, Math.min(320, Math.round(Math.hypot(dx, dy) / 0.6))));
   updatePlan();
-  checkpoint();
+  checkpoint(["angle", "power"]);
 }
 canvas.onpointerdown = (e) => {
   if (phase !== "aim" || aimPointer !== null || !e.isPrimary || e.button !== 0) return;
@@ -383,12 +426,13 @@ canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = (e) 
   if (aimPointer === e.pointerId) aimPointer = null;
 };
 canvas.onkeydown = (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
   if (e.isComposing || (e.key === " " && e.repeat)) return;
   if (e.key === " ") { e.preventDefault(); launch(); }
   else if (phase === "aim" && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) {
     e.preventDefault();
     const id = ["ArrowLeft", "ArrowRight"].includes(e.key) ? "angle" : "power";
-    $(id).value = String(value(id) + (["ArrowRight", "ArrowUp"].includes(e.key) ? 1 : -1)); updatePlan(); checkpoint();
+    $(id).value = String(value(id) + (["ArrowRight", "ArrowUp"].includes(e.key) ? 1 : -1)); updatePlan(); checkpoint([id]);
   }
 };
 const pause = () => { if (phase === "flying") launch(); };
@@ -408,4 +452,4 @@ tool("configure_flight", "항로와 발사·분사 설정", {
   seed = nextSeed; stage = input.stage; sector(); setPlan(candidate); updatePlan(); checkpoint();
   return { stage, seed, ...plan(), state: phase };
 });
-sector(restored);
+sector(restored, !restored);
