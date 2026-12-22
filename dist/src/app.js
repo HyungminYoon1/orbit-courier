@@ -24,9 +24,12 @@ const experiments = [
   "성공한 계획의 초기 속도와 Δv를 유지하고 분사 시점만 앞뒤로 0.5씩 옮기세요. 목표 반경 도달과 원형에 가까운 궤도 유지가 함께 되는지 비교하세요. 바깥 궤도의 속도가 출발 속도보다 작아도 중간에 가속이 필요한 이유를 설명해 보세요.",
 ];
 
+const saveError = "저장 불가 · 현재 세션에서만 유지됩니다.";
 function save() {
   const saved = saveLocal(KEY, record);
-  if (!saved) announce("저장 불가 · 현재 세션에서만 유지됩니다.");
+  $("save-warning").hidden = saved;
+  if (!saved) announce(saveError);
+  else if ($("notice").textContent === saveError) announce("");
   return saved;
 }
 function checkpoint() {
@@ -354,6 +357,7 @@ $("clear").onclick = () => {
   record = normalizeRecord({});
   try {
     localStorage.removeItem(KEY); localStorage.removeItem("orbit-courier-v1");
+    $("save-warning").hidden = true;
     const cleared = clearProgress(localStorage);
     announce(cleared ? "임무 기록 삭제 완료." : "임무 기록 삭제 완료 · 갤러리 요약 삭제 불가.");
   }
