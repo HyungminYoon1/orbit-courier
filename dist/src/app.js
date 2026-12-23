@@ -122,7 +122,10 @@ function requirements() {
   );
   return result;
 }
+let codeError;
 function sector(resume, persist = true) {
+  if (codeError && $("notice").textContent === codeError) announce("");
+  codeError = null;
   cancelAnimationFrame(frame);
   aimPointer = null; phase = "aim"; attempts = 0; hinted = false;
   if (resume) { seed = resume.seed; stage = resume.stage; attempts = resume.attempts; hinted = resume.hinted; }
@@ -378,7 +381,6 @@ $("stage").onchange = () => {
   if (Number.isInteger(selected) && selected >= 1 && selected <= record.unlocked) { stage = selected; sector(); }
 };
 function openCode(nextSeed) {
-  announce("");
   seed = nextSeed;
   const previous = record.recent.find((r) => r.seed === seed);
   stage = previous?.stage ?? 1; sector(previous);
@@ -388,7 +390,8 @@ $("seed-form").onsubmit = (event) => {
   try {
     openCode(cleanSeed($("seed").value));
   } catch (error) {
-    announce(error.message);
+    codeError = error.message;
+    announce(codeError);
   }
 };
 $("new-route").onclick = () => { seed = freshSeed(); stage = 1; sector(); };
