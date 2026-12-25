@@ -32,4 +32,19 @@ export const checks = {
       assert(contrast >= 4.5, id + " contrast " + contrast.toFixed(2));
     }
   },
+  async I13(page) {
+    for (const code of ["ORBIT12","ORBIT25"]) {
+      await page.fill("#seed", code);
+      await page.click("#apply-seed");
+    }
+    await page.selectOption("#recent", "ORBIT12");
+    await page.locator("#angle").press("ArrowRight");
+    const changed = await page.inputValue("#angle");
+    assert.equal(await page.inputValue("#recent"), "ORBIT12");
+    await page.click("#open-recent");
+    assert.equal(await page.inputValue("#seed"), "ORBIT12");
+    await page.selectOption("#recent", "ORBIT25");
+    await page.click("#open-recent");
+    assert.equal(await page.inputValue("#angle"), changed);
+  },
 };

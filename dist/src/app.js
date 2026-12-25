@@ -71,7 +71,7 @@ function checkpoint(fields = [], result = null) {
   }
   if (result) record = recordCompletion(record, seed, stage, flight, result.score, hinted);
   record = rememberMission(record, { seed, stage, attempts, hinted, plan: inputs });
-  recentControls();
+  recentControls(fields.length ? $("recent").value : seed);
   const saved = saveLocal(KEY, record);
   if (saved) baseline = JSON.stringify(record);
   warning.hidden = saved;
@@ -80,10 +80,11 @@ function checkpoint(fields = [], result = null) {
   else if ($("notice").textContent === saveError) announce("");
   return saved;
 }
-function recentControls() {
+function recentControls(selected = seed) {
   $("recent").replaceChildren(...record.recent.map((r) => Object.assign(document.createElement("option"), {
     value: r.seed, textContent: `${r.seed} · 임무 ${r.stage}`,
   })));
+  if (record.recent.some(entry => entry.seed === selected)) $("recent").value = selected;
   $("recent").disabled = $("open-recent").disabled = $("continue").disabled = !record.recent.length;
   $("resume-copy").textContent = record.recent.length ? `마지막 코드 ${record.recent[0].seed} · 임무 ${record.recent[0].stage}` : "저장한 코드 없음";
 }
