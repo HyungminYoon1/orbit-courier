@@ -398,8 +398,20 @@ $("seed-form").onsubmit = (event) => {
 $("new-route").onclick = () => { seed = freshSeed(); stage = 1; sector(); };
 $("continue").onclick = () => { if (record.recent[0]) sector(record.recent[0]); };
 $("open-recent").onclick = () => { const selected = record.recent.find((r) => r.seed === $("recent").value); if (selected) sector(selected); };
-$("clear").onclick = () => {
+$("clear").onclick = async () => {
+  const snapshot = () => [localStorage.getItem(KEY), localStorage.getItem("orbit-courier-v1")];
+  let before;
+  try { before = snapshot(); }
+  catch { announce("저장소를 확인할 수 없어 삭제를 중단했습니다."); return; }
   if (!confirm("이 브라우저의 구버전·현재 임무 기록과 해금을 모두 삭제할까요?")) return;
+  // Let cross-tab storage updates blocked by the native dialog reach this tab.
+  await new Promise(resolve => setTimeout(resolve, 0));
+  try {
+    if (snapshot().some((value, index) => value !== before[index])) {
+      announce("기록이 바뀌어 삭제를 취소했습니다. 새로고침 후 확인하세요.");
+      return;
+    }
+  } catch { announce("저장소를 확인할 수 없어 삭제를 중단했습니다."); return; }
   record = normalizeRecord({});
   try {
     localStorage.removeItem(KEY); localStorage.removeItem("orbit-courier-v1");

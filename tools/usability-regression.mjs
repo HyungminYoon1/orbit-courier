@@ -2,6 +2,28 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async J03(page) {
+    const key = "orbit-courier-v2";
+    await page.locator("#angle").press("ArrowRight");
+    await page.waitForFunction(k => !!localStorage.getItem(k), key);
+    await page.click("details:has(#clear) summary");
+    // Change the underlying snapshot during confirmation without a timing race.
+    const updated = await page.evaluate(k => {
+      const raw = localStorage.getItem(k) + " ";
+      window.confirm = () => {
+        localStorage.setItem(k, raw);
+        window.confirm = () => true;
+        return true;
+      };
+      return raw;
+    }, key);
+    const clear = page.locator("#clear");
+    await clear.click();
+    await page.waitForFunction(k => localStorage.getItem(k) === null || /삭제를 (취소|중단)/.test(document.body.innerText), key);
+    assert.equal(await page.evaluate(k => localStorage.getItem(k), key), updated);
+    await clear.click();
+    await page.waitForFunction(k => localStorage.getItem(k) === null, key);
+  },
   async H10(page) {
     // Sample the rendered control: native mobile backgrounds may override computed CSS.
     for (const id of ["#stage","#recent"]) {
