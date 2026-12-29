@@ -27,7 +27,9 @@ const experiments = [
 ];
 
 const saveError = "저장 불가 · 현재 세션에서만 유지됩니다.";
-function checkpoint(fields = [], result = null) {
+let checkpointId = 0;
+function checkpoint(fields = [], result = null, approved = null) {
+  const request = ++checkpointId;
   const latest = readRecord();
   const snapshot = JSON.stringify(latest);
   const warning = $("save-warning");
@@ -46,13 +48,41 @@ function checkpoint(fields = [], result = null) {
     }
     if (changed) {
       const conflict = fields.some(k => previous?.plan?.[k] !== current.plan[k] && inputs[k] !== current.plan[k]);
-      const apply = !conflict || confirm("다른 탭에서 같은 발사 설정을 바꿨습니다. 방금 조절한 값만 반영할까요? 취소하면 최신 설정을 유지합니다.");
-      if (JSON.stringify(readRecord()) !== snapshot) {
+      if (conflict && !approved) {
+        const apply = confirm("다른 탭에서 같은 발사 설정을 바꿨습니다. 방금 조절한 값만 반영할까요? 취소하면 최신 설정을 유지합니다.");
+        const source = scene;
+        // A native dialog can hold the old storage snapshot for this entire task.
+        setTimeout(() => {
+          if (request !== checkpointId || scene !== source || phase !== "aim") return;
+          const fresh = readRecord(), entry = fresh.recent.find(r => r.seed === seed);
+          if (apply && entry?.stage === stage && entry.plan &&
+              fields.every(k => current.plan[k] === entry.plan[k])) {
+            checkpoint(fields, null, entry.plan);
+            return;
+          }
+          if (entry?.stage === stage && entry.plan) {
+            record = fresh;
+            baseline = JSON.stringify(record);
+            attempts = entry.attempts;
+            hinted = entry.hinted;
+            setPlan(entry.plan);
+            updatePlan();
+            $("attempts").textContent = String(attempts).padStart(2, "0");
+            recentControls(seed);
+          }
+          warning.textContent = apply || !entry?.plan || entry.stage !== stage
+            ? "확인 중 기록이 바뀌어 저장하지 않았습니다. 최신 기록을 확인하세요."
+            : "변경을 취소하고 최신 설정을 불러왔습니다.";
+          warning.hidden = false;
+        }, 0);
+        return false;
+      }
+      if ((approved && fields.some(k => current.plan[k] !== approved[k])) || JSON.stringify(readRecord()) !== snapshot) {
         warning.textContent = "확인 중 다른 탭의 기록이 바뀌어 저장하지 않았습니다. 새로고침해 주세요.";
         warning.hidden = false;
         return false;
       }
-      inputs = { ...current.plan, ...(apply ? Object.fromEntries(fields.map(k => [k, inputs[k]])) : {}) };
+      inputs = { ...current.plan, ...Object.fromEntries(fields.map(k => [k, inputs[k]])) };
       attempts = current.attempts;
       hinted = current.hinted;
       setPlan(inputs);

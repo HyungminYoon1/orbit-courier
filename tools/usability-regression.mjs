@@ -2,6 +2,25 @@
 import assert from "node:assert/strict";
 
 export const checks = {
+  async K05(page) {
+    await page.evaluate(() => {
+      const key = "orbit-courier-v2";
+      const state = JSON.parse(localStorage.getItem(key));
+      state.recent[0].plan.angle = 30;
+      localStorage.setItem(key, JSON.stringify(state));
+      window.confirm = () => {
+        state.recent[0].plan.power = 123;
+        setTimeout(() => localStorage.setItem(key, JSON.stringify(state)), 0);
+        return false;
+      };
+    });
+    await page.fill("#angle","40");
+    await page.waitForFunction(() => document.querySelector("#angle").value === "30");
+    assert.equal(await page.inputValue("#power"),"123","Cancel must reload other fields too");
+    await page.reload();
+    assert.equal(await page.inputValue("#angle"),"30");
+    assert.equal(await page.inputValue("#power"),"123");
+  },
   async J03(page) {
     const key = "orbit-courier-v2";
     await page.locator("#angle").press("ArrowRight");
