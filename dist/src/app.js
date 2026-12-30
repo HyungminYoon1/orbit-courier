@@ -2,7 +2,7 @@ import { $, freshSeed, cleanSeed, loadLocal, saveLocal, announce, rng, tool } fr
 import { makeSector, simulate, flightScore, TITLES, LIMITS } from "./model.js";
 import { normalizeRecord, rememberMission, recordCompletion } from "./records.js";
 import { flightFeedback } from "./feedback.js";
-import { publishProgress, clearProgress } from "./progress.js";
+import {withProgressLock, publishProgress, clearProgress } from "./progress.js";
 
 const KEY = "orbit-courier-v2";
 const readRecord = () => normalizeRecord(loadLocal(KEY, {}));
@@ -343,8 +343,11 @@ function end() {
   if (phase === "success") {
     const key = seed + "-" + stage;
     if (checkpoint([], { score }) && !hinted) {
-      try { if (!publishProgress(localStorage, record.completed.length, TITLES.length)) announce("갤러리 완료 수 저장 불가."); }
-      catch { announce("갤러리 완료 수 저장 불가."); }
+      const failed = () => announce("갤러리 완료 수 저장 불가.");
+      withProgressLock(() => {
+        const count = readRecord().completed.length;
+        if (count && !publishProgress(localStorage, count, TITLES.length)) failed();
+      }, failed);
     }
     $("best").textContent = record.best[key];
     $("next").hidden = stage === TITLES.length;
@@ -436,22 +439,24 @@ $("clear").onclick = async () => {
   if (!confirm("이 브라우저의 구버전·현재 임무 기록과 해금을 모두 삭제할까요?")) return;
   // Let cross-tab storage updates blocked by the native dialog reach this tab.
   await new Promise(resolve => setTimeout(resolve, 0));
-  try {
-    if (snapshot().some((value, index) => value !== before[index])) {
-      announce("기록이 바뀌어 삭제를 취소했습니다. 새로고침 후 확인하세요.");
-      return;
+  return withProgressLock(() => {
+    try {
+      if (snapshot().some((value, index) => value !== before[index])) {
+        announce("기록이 바뀌어 삭제를 취소했습니다. 새로고침 후 확인하세요.");
+        return;
+      }
+    } catch { announce("저장소를 확인할 수 없어 삭제를 중단했습니다."); return; }
+    record = normalizeRecord({});
+    try {
+      localStorage.removeItem(KEY); localStorage.removeItem("orbit-courier-v1");
+      baseline = JSON.stringify(record);
+      $("save-warning").hidden = true;
+      const cleared = clearProgress(localStorage);
+      announce(cleared ? "임무 기록 삭제 완료." : "임무 기록 삭제 완료 · 갤러리 요약 삭제 불가.");
     }
-  } catch { announce("저장소를 확인할 수 없어 삭제를 중단했습니다."); return; }
-  record = normalizeRecord({});
-  try {
-    localStorage.removeItem(KEY); localStorage.removeItem("orbit-courier-v1");
-    baseline = JSON.stringify(record);
-    $("save-warning").hidden = true;
-    const cleared = clearProgress(localStorage);
-    announce(cleared ? "임무 기록 삭제 완료." : "임무 기록 삭제 완료 · 갤러리 요약 삭제 불가.");
-  }
-  catch { announce("브라우저가 기록 삭제를 차단했습니다. 현재 세션의 기록만 초기화했습니다."); }
-  stage = 1; sector(undefined, false);
+    catch { announce("브라우저가 기록 삭제를 차단했습니다. 현재 세션의 기록만 초기화했습니다."); }
+    stage = 1; sector(undefined, false);
+  }, () => announce("기록에 접근하지 못해 삭제를 중단했습니다."));
 };
 function aimAt(e) {
   if (phase !== "aim") return;
